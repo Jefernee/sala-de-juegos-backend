@@ -2,7 +2,7 @@
 // Módulo de Administración: Ganancias
 import mongoose from 'mongoose';
 
-export const TIPOS_GANANCIA = ['Maquinas Chinos', 'Maquinas Zapata', 'Futbolin', 'Peluches', 'Torneos'];
+export const TIPOS_GANANCIA = ['Maquinas Chinos', 'Maquinas Chinos 2', 'Maquinas Zapata', 'Futbolin', 'Peluches', 'Torneos'];
 
 const gananciaSchema = new mongoose.Schema(
   {
