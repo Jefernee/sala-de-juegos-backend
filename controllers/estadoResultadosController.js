@@ -392,7 +392,9 @@ export const getEstadoAnio = async (req, res) => {
     for (const v of viejos) await regenerarEstadoDeMes(año, v.mes);
 
     const generados = await EstadoResultados.find({ año })
-      .select('mes nombreMes totalIngresos totalEgresos utilidadOperativa utilidadNeta margenNeto ultimaActualizacion')
+      // El desglose (de dónde entró y en qué se fue) va para el gráfico del año.
+      .select('mes nombreMes totalIngresos totalEgresos utilidadOperativa utilidadNeta margenNeto ultimaActualizacion '
+        + 'ingresoVentas ingresoPlays ingresoGanancias costoVentas egresoServicios egresoReparaciones inversionActivos')
       .sort({ mes: 1 })
       .lean();
 
@@ -409,6 +411,13 @@ export const getEstadoAnio = async (req, res) => {
         utilidadOperativa: 0,
         utilidadNeta: 0,
         margenNeto: 0,
+        ingresoVentas: 0,
+        ingresoPlays: 0,
+        ingresoGanancias: 0,
+        costoVentas: 0,
+        egresoServicios: 0,
+        egresoReparaciones: 0,
+        inversionActivos: 0,
         generado: false,
       };
     });
