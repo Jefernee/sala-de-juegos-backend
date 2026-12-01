@@ -107,6 +107,28 @@ if [ -z "${WAHA_API_KEY:-}" ]; then
   exit 1
 fi
 
+# El link del correo: una página del backend que muestra el QR y pide uno nuevo
+# sola cuando se vence (ver routes/vincularWhatsapp.js). La protege un token que
+# el backend calcula igual: HMAC-SHA256(WAHA_API_KEY, "vincular-whatsapp").
+# Así el correo no lleva usuario, contraseña ni API key.
+BACKEND_URL="${BACKEND_URL:-https://chosen-sandra-jefernee-f13f70d9.koyeb.app}"
+TOKEN_VINCULAR=$(printf '%s' 'vincular-whatsapp' | openssl dgst -sha256 -hmac "$WAHA_API_KEY" | awk '{print $NF}')
+LINK_VINCULAR="$BACKEND_URL/vincular-whatsapp?t=$TOKEN_VINCULAR"
+
+# Los pasos para volver a vincular, iguales en todos los correos que los piden.
+PASOS_QR="CÓMO VOLVERLO A CONECTAR:
+
+1. Abrí este link en la compu o en un celular que NO sea el de la sala:
+   $LINK_VINCULAR
+   Ahí aparece el código QR. No pide usuario ni contraseña.
+2. En el teléfono de la sala (6201 0642):
+   WhatsApp > ⋮ (tres puntos) > Dispositivos vinculados > Vincular un dispositivo.
+3. Apuntá la cámara al código QR de la página.
+4. Cuando la página diga '✅ Conectado', ya está.
+
+Si el código se vence antes de que lo escanees, la página pide uno nuevo sola:
+solo esperá unos segundos con la página abierta."
+
 # ── Estado persistido ────────────────────────────────────────────────────────
 # Formato: "<epoch_ultimo_reinicio> <fallos_seguidos> <epoch_primer_starting>"
 ULTIMO_REINICIO=0
@@ -245,10 +267,7 @@ if [ "$ESTADO" = "SCAN_QR_CODE" ]; then
 
 Reiniciarla NO lo arregla: hace falta el teléfono.
 
-QUÉ HACER:
-1. Entrá al dashboard de WAHA: http://157.151.183.29:3000/dashboard
-2. Abrí la sesión '$WAHA_SESSION' y mostrá el QR.
-3. En el teléfono de la sala: WhatsApp > Dispositivos vinculados > Vincular.
+$PASOS_QR
 
 MIENTRAS TANTO no sale ningún aviso de fin de sesión."
   exit 0
@@ -358,12 +377,9 @@ credenciales ya no sirven."
 
 Reiniciar NO lo arregla: hace falta el teléfono.
 
-Ya le hice logout a la sesión, así que el QR está listo y esperando:
-1. Entrá al dashboard de WAHA: http://157.151.183.29:3000/dashboard
-2. Abrí la sesión '$WAHA_SESSION' y mostrá el QR.
-3. En el teléfono de la sala: WhatsApp > Dispositivos vinculados > Vincular.
+Ya le hice logout a la sesión para que pida QR nuevo.
 
-OJO: tiene que ser el teléfono de la sala (50662010642), no uno personal.
+$PASOS_QR
 
 MIENTRAS TANTO no sale ningún aviso de fin de sesión."
   exit 0

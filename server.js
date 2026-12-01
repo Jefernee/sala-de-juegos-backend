@@ -30,6 +30,7 @@ import { migrarNovedades } from './utils/migrarNovedades.js';
 import finanzasPersonalesRoutes from './routes/finanzasPersonales.js';
 // Gastos personales que se anotan solos desde el correo del BCR (Apps Script)
 import gastosCorreoRoutes from './routes/gastosCorreo.js';
+import vincularWhatsappRoutes from './routes/vincularWhatsapp.js';
 import { migrarPlacasActivos } from './utils/migrarPlacas.js';
 import { migrarTotalControles } from './utils/migrarTotalControles.js';
 import { migrarMontoPagado } from './utils/migrarMontoPagado.js';
@@ -111,6 +112,11 @@ console.log("✅ FRONTEND_URL:", process.env.FRONTEND_URL);
 
 const app = express();
 let firstRequest = true;
+
+// Página para re-vincular WhatsApp desde el link del correo del watchdog.
+// Antes de CORS a propósito: la abre un navegador directo, sin frontend ni login.
+// La protege su propio token (ver routes/vincularWhatsapp.js).
+app.use('/vincular-whatsapp', vincularWhatsappRoutes);
 const PORT = process.env.PORT || 8000;
 
 // Permitir localhost SIEMPRE (desarrollo y producción)
