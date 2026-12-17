@@ -4,7 +4,7 @@
   "type": "module",
   "main": "index.js",
   "scripts": {
-    "test": "node scripts/verificarVocabulario.js && node --test scripts/probarTurnoPendiente.js scripts/probarCategoriasActivos.js scripts/probarJuegosDePlays.js scripts/probarFiltroPendiente.js scripts/probarMigrarJuegos.js scripts/probarJuegosController.js scripts/probarCarruselJuegos.js scripts/probarCorreoBCR.js scripts/probarEditarFechaMovimiento.js scripts/probarLimitesCategoria.js scripts/probarNovedades.js",
+    "test": "node scripts/verificarVocabulario.js && node --test scripts/probarTurnoPendiente.js scripts/probarCategoriasActivos.js scripts/probarJuegosDePlays.js scripts/probarFiltroPendiente.js scripts/probarMigrarJuegos.js scripts/probarJuegosController.js scripts/probarCarruselJuegos.js scripts/probarCorreoBCR.js scripts/probarEditarFechaMovimiento.js scripts/probarLimitesCategoria.js scripts/probarNovedades.js scripts/probarPrestamos.js",
     "probar-turno": "node --test scripts/probarTurnoPendiente.js",
     "probar-categorias": "node --test scripts/probarCategoriasActivos.js",
     "probar-juegos": "node --test scripts/probarJuegosDePlays.js",

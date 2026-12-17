@@ -38,6 +38,8 @@ import MovimientoPersonal, {
 import ResumenPersonalMes, { NOMBRES_MES_PERSONAL } from '../models/ResumenPersonalMes.js';
 import AperturaPersonal from '../models/AperturaPersonal.js';
 import LimiteCategoriaPersonal from '../models/LimiteCategoriaPersonal.js';
+import PrestamoPerdonado from '../models/PrestamoPerdonado.js';
+import { clavePersona, agruparPrestamos } from '../utils/prestamos.js';
 import { calcularLimites, avanceDelMes } from '../utils/limitesCategoria.js';
 import { crearFiltroMes, crearFechaParaMes } from '../utils/dateUtils.js';
 
@@ -246,55 +248,29 @@ export const getCategorias = async (_req, res) => {
 // Los nombres se agrupan sin distinguir mayúsculas, tildes ni espacios de más
 // ("Tobit", "tobit " y "Tobít" son la misma persona); se muestra el nombre como
 // se anotó la primera vez.
-// Respuesta: { totalTeDeben, personas: [{ persona, prestado, abonado,
-//   pendiente, movimientos: [{ _id, tipo, monto, fecha, descripcion, fondo,
-//   bolsaAhorro }] }] } — de mayor a menor pendiente.
+// Respuesta: { totalTeDeben, personas: [{ persona, clave, prestado, abonado,
+//   perdonado, pendiente, perdones, movimientos: [{ _id, tipo, monto, fecha,
+//   descripcion, fondo, bolsaAhorro }] }] } — de mayor a menor pendiente.
+// `perdonado` es lo que se marcó con "No me va a pagar" (PrestamoPerdonado).
+// La agrupación vive en utils/prestamos.js (funciones puras, con pruebas).
 // ============================================
-const clavePersona = (nombre) =>
-  String(nombre || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ').toLowerCase();
-
 const calcularPrestamos = async (usuarioId) => {
-    const movs = await MovimientoPersonal.find(
-      {
-        usuario: usuarioId,
-        $or: [
-          { tipo: 'egreso', categoria: CATEGORIA_PRESTAMO },
-          { tipo: 'ingreso', categoria: CATEGORIA_ABONO },
-        ],
-      },
-      'tipo categoria monto fecha descripcion persona fondo bolsaAhorro'
-    )
-      .sort({ fecha: 1, _id: 1 })
-      .lean();
-
-    const porPersona = new Map();
-    for (const m of movs) {
-      const clave = clavePersona(m.persona) || '(sin nombre)';
-      // Van en orden de fecha: el primero que crea la entrada fija el nombre.
-      const p = porPersona.get(clave) || { persona: m.persona || 'Sin nombre', prestado: 0, abonado: 0, movimientos: [] };
-      if (m.tipo === 'egreso') p.prestado += m.monto;
-      else p.abonado += m.monto;
-      p.movimientos.push({
-        _id: m._id,
-        tipo: m.tipo,
-        monto: m.monto,
-        fecha: m.fecha,
-        descripcion: m.descripcion,
-        fondo: m.fondo || 'mes',
-        bolsaAhorro: m.bolsaAhorro || null,
-      });
-      porPersona.set(clave, p);
-    }
-
-    const personas = [...porPersona.values()]
-      .map((p) => ({ ...p, pendiente: p.prestado - p.abonado, movimientos: p.movimientos.reverse() }))
-      .sort((a, b) => b.pendiente - a.pendiente);
-
-    return {
-      // Un abono de más (pendiente negativo) no resta lo que deben los demás.
-      totalTeDeben: personas.reduce((s, p) => s + Math.max(0, p.pendiente), 0),
-      personas,
-    };
+    const [movs, perdonados] = await Promise.all([
+      MovimientoPersonal.find(
+        {
+          usuario: usuarioId,
+          $or: [
+            { tipo: 'egreso', categoria: CATEGORIA_PRESTAMO },
+            { tipo: 'ingreso', categoria: CATEGORIA_ABONO },
+          ],
+        },
+        'tipo categoria monto fecha descripcion persona fondo bolsaAhorro'
+      )
+        .sort({ fecha: 1, _id: 1 })
+        .lean(),
+      PrestamoPerdonado.find({ usuario: usuarioId }, 'persona monto fecha').sort({ fecha: 1 }).lean(),
+    ]);
+    return agruparPrestamos(movs, perdonados);
 };
 
 export const getPrestamos = async (req, res) => {
@@ -303,6 +279,53 @@ export const getPrestamos = async (req, res) => {
   } catch (error) {
     console.error('❌ Error al leer los préstamos:', error);
     res.status(500).json({ message: 'Error al leer los préstamos', error: error.message });
+  }
+};
+
+// ============================================
+// POST /api/finanzas-personales/prestamos/no-pago — { persona }
+// "No me va a pagar": guarda lo que esa persona debe HOY como perdonado, y
+// "Te deben" deja de contarlo. No crea movimientos ni toca snapshots: la plata
+// ya salió el día del préstamo. Responde { perdon, prestamos } (el estado nuevo).
+// ============================================
+export const marcarNoPago = async (req, res) => {
+  try {
+    const clave = clavePersona(req.body?.persona);
+    if (!clave) return res.status(400).json({ message: 'Falta la persona' });
+
+    const actual = await calcularPrestamos(req.user.id);
+    const p = actual.personas.find((x) => x.clave === clave);
+    if (!p || p.pendiente <= 0) {
+      return res.status(400).json({ message: 'Esa persona no te debe nada' });
+    }
+
+    const perdon = await PrestamoPerdonado.create({
+      usuario: req.user.id,
+      persona: p.persona,
+      monto: p.pendiente,
+    });
+    res.status(201).json({ perdon, prestamos: await calcularPrestamos(req.user.id) });
+  } catch (error) {
+    console.error('❌ Error al marcar que no va a pagar:', error);
+    res.status(500).json({ message: 'Error al guardar', error: error.message });
+  }
+};
+
+// ============================================
+// DELETE /api/finanzas-personales/prestamos/no-pago/:id — "Deshacer"
+// Borra el perdón y la deuda vuelve a "Te deben". Responde { prestamos }.
+// ============================================
+export const deshacerNoPago = async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'ID inválido' });
+    }
+    const borrado = await PrestamoPerdonado.findOneAndDelete({ _id: req.params.id, usuario: req.user.id });
+    if (!borrado) return res.status(404).json({ message: 'No se encontró' });
+    res.status(200).json({ prestamos: await calcularPrestamos(req.user.id) });
+  } catch (error) {
+    console.error('❌ Error al deshacer el "no me va a pagar":', error);
+    res.status(500).json({ message: 'Error al deshacer', error: error.message });
   }
 };
 
@@ -2124,10 +2147,15 @@ const construirRecomendacionesAnuales = ({
   if (prestadoAnio > 0) {
     const abonado = prestamos?.abonado || 0;
     const deben = (prestamos?.teDeben?.personas || []).filter((p) => p.pendiente > 0);
+    // "No me va a pagar": esa plata ya no vuelve, y se dice aparte.
+    const noPagan = (prestamos?.teDeben?.personas || []).filter((p) => p.perdonado > 0);
+    const perdido = noPagan.length
+      ? ` ${noPagan.map((p) => `${p.persona} (${fmtCRC(p.perdonado)})`).join(', ')} no te ${noPagan.length === 1 ? 'va' : 'van'} a pagar: esa plata no vuelve.`
+      : '';
     const resto = deben.length
       ? ` Hoy te deben ${fmtCRC(prestamos.teDeben.totalTeDeben)} (${deben.map((p) => `${p.persona} ${fmtCRC(p.pendiente)}`).join(', ')}).`
-      : ' Ya te devolvieron todo.';
-    add('info', '🤝', `En ${anio} prestaste ${fmtCRC(prestadoAnio)}${abonado > 0 ? ` y te abonaron ${fmtCRC(abonado)}` : ''}. No cuenta como gasto ni como ahorro perdido: es plata tuya que vuelve.${resto}`);
+      : noPagan.length ? ' Ya nadie te debe nada.' : ' Ya te devolvieron todo.';
+    add('info', '🤝', `En ${anio} prestaste ${fmtCRC(prestadoAnio)}${abonado > 0 ? ` y te abonaron ${fmtCRC(abonado)}` : ''}. No cuenta como gasto ni como ahorro perdido: es plata tuya que vuelve.${resto}${perdido}`);
   }
 
   // --- 2) Meses en rojo: el patrón que no se ve en el total del año

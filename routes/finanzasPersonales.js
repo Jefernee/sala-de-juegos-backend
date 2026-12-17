@@ -14,6 +14,8 @@ import {
   getAniosDisponibles,
   getTipoCambio,
   getPrestamos,
+  marcarNoPago,
+  deshacerNoPago,
   getLimites,
   guardarLimite,
   getApertura,
@@ -38,6 +40,8 @@ router.get('/recomendaciones', getRecomendaciones); // ?mes=&anio=
 router.get('/anios-disponibles', getAniosDisponibles);
 router.get('/tipo-cambio', getTipoCambio);          // TC del dólar (Hacienda, cacheado por día)
 router.get('/prestamos', getPrestamos);             // "Te deben": prestado − abonado por persona
+router.post('/prestamos/no-pago', marcarNoPago);    // { persona } — "No me va a pagar"
+router.delete('/prestamos/no-pago/:id', deshacerNoPago); // "Deshacer"
 router.get('/limites', getLimites);                 // ?mes=&anio= — lo que solés gastar por categoría
 router.put('/limites', guardarLimite);              // { categoria, monto } — límite propio (null lo quita)
 

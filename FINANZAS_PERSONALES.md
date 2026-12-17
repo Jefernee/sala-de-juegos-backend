@@ -682,6 +682,14 @@ pago.
 - `GET /prestamos` → «Te deben»: `{ totalTeDeben, personas: [{ persona,
   prestado, abonado, pendiente, movimientos }] }`. Agrupa por nombre sin
   mayúsculas, tildes ni espacios de más; muestra el nombre como se anotó primero.
+- **«No me va a pagar»** (en cada persona de «Te deben»):
+  `POST /prestamos/no-pago { persona }` guarda en `PrestamoPerdonado` lo que esa
+  persona debe HOY, y «Te deben» lo resta (`pendiente = prestado − abonado −
+  perdonado`). No es un movimiento: la plata salió el día del préstamo, así que
+  no cambia el saldo a mano, el ahorro, los snapshots ni los meses pasados.
+  «Deshacer» es `DELETE /prestamos/no-pago/:id`. Si después se le vuelve a
+  prestar, solo cuenta lo nuevo. El 🤝 del año dice quién no va a pagar y cuánto.
+  La agrupación está en `utils/prestamos.js` (pruebas: `scripts/probarPrestamos.js`).
 - **Mensajes:** un préstamo no es gasto. Se saca de las comparaciones, las
   categorías, el ritmo de gasto, el 🏦 «pagaste con el ahorro», la tasa de ahorro
   y el promedio del colchón; tiene su propio 🤝 (en el mes y en el año) con
